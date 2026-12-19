@@ -18,6 +18,8 @@
 
 #include "frame_rate.h"
 #include "localization/qol_text.h"
+#include "mark_5_suitcase.h"
+#include "mark_v_xf.h"
 #include "session_lifecycle.h"
 #include "settings_file.h"
 #include "updater/third_party/miniz/miniz.h"
@@ -414,6 +416,13 @@ bool UpdateLuaRecord(const std::string& text, const LuaRecord& old, size_t sourc
 std::string BuildGameplayQoLLua(std::string_view lua, const GameplayQoLStrings& strings, std::string& error,
                                 GameplayQoLLuaGrowth* growth) {
   std::string text(lua);
+  // Same-length rewrite: it moves no record, so the menu records found below keep their offsets.
+  const MarkVXFResult mark_v_xf = UnlockMarkVXF(text);
+  const Mark5SuitcaseResult mark_5_suitcase = UnlockMark5Suitcase(text);
+  if (growth) {
+    growth->mark_v_xf = mark_v_xf != MarkVXFResult::kMissing;
+    growth->mark_5_suitcase = mark_5_suitcase != Mark5SuitcaseResult::kMissing;
+  }
   const std::string strings_block = QolStringsLua(strings);
   const std::string pause_block = QolFinalPauseLua();
   LuaRecord final_record;
@@ -504,6 +513,9 @@ GameplayQoLPackage PatchCoreGameCodePackage(std::span<const uint8_t> package, st
       continue;
     }
     if (text.find("QoLAddExitGameToInGamePauseMenu") != std::string_view::npos) {
+      std::string unlocked(text);
+      result.mark_v_xf = UnlockMarkVXF(unlocked) == MarkVXFResult::kAlreadyUnlocked;
+      result.mark_5_suitcase = UnlockMark5Suitcase(unlocked) == Mark5SuitcaseResult::kAlreadyUnlocked;
       result.package.assign(package.begin(), package.end());
       result.compressed = capacity;
       result.capacity = capacity;
@@ -581,6 +593,8 @@ GameplayQoLPackage PatchCoreGameCodePackage(std::span<const uint8_t> package, st
     }
     result.compressed = packed_size;
     result.capacity = capacity;
+    result.mark_v_xf = growth.mark_v_xf;
+    result.mark_5_suitcase = growth.mark_5_suitcase;
     return result;
   }
   result.error = "the Lua menu bundle is not in this package";
@@ -646,7 +660,10 @@ GameplayQoLLink LinkGameplayQoLPackage(rex::filesystem::IFileSystem& file_system
   link.active = true;
   g_exit_overlay_active = true;
   link.summary = "Lua menus extended, " + std::to_string(patched.compressed) + " of " +
-                 std::to_string(patched.capacity) + " bytes";
+                 std::to_string(patched.capacity) + " bytes" +
+                 (patched.mark_v_xf ? ", Mark V XF unlocked" : ", Mark V XF check not found, suit stays locked") +
+                 (patched.mark_5_suitcase ? ", Mark 5 suitcase suit selectable"
+                                          : ", Mark 5 suitcase suit blocks not found, suit stays locked");
   return link;
 }
 

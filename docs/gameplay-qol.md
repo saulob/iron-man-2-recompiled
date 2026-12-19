@@ -1,6 +1,6 @@
 # Gameplay quality-of-life features
 
-This port adds a Subtitles setting, Exit Game entries, a Frame rate setting without a
+This port adds a Subtitles setting, Exit Game entries, the Mark V XF and Mark 5 suitcase suits, a Frame rate setting without a
 parallel menu, overlay or modified game files. The installed game, `default.xex`, saves and profiles are never written.
 
 ## Subtitles
@@ -64,6 +64,14 @@ package keeps the original menus and never forwards an exit request.
 The only new text is the Exit Game label, in `localization/qol/strings.tsv` and `src/localization/qol_text.h`, in
 English, Brazilian Portuguese, French, German, Italian and Spanish.
 
+## Mark V XF
+
+The Mark V XF suit was a retailer pre-order DLC. The suit is entirely on the disc and is now unlocked by default.
+
+## Mark V suitcase suit
+
+Previously locked to Mission 5, the suitcase suit has now been unlocked to work in all missions where other suits are usable. To prevent crashes and bugs when used outside of Mission 5, it shares a loadout slot with the Mark V XF suit. When playing Mission 5, it will use Mission 5's limited loadout as intended by the developers.
+
 ## Frame rate
 
 The game already runs a variable step: its frame timer measures each frame with the performance counter and every
@@ -100,6 +108,8 @@ letters are in the game's supported set.
 `tools/test.ps1 -Group GameplayQoL` builds and runs the headless tests. They cover the absence of the removed Modern button prompts setting, code and assets (an old saved
 value is dropped by the settings migration and the game keeps its original icons), the Subtitles default-on setting, persistence,
 the first-read apply and later synchronize rules, the six labels through the real patcher, missing-anchor rollback,
+the Mark V and Mark V XF suitcase rewrites (same length, idempotent, untouched when the text differs, and on the
+real core package),
 the real core package and its script directory, the selection wiring of the three Exit Game rows, the Lua string
 argument reader, the per-menu selection action and host request, the single-request gate, the `kInGameQuit`
 classification and the fingerprints in the supported image. `Localization`, `LauncherParity`, `InputController`,
@@ -110,6 +120,7 @@ behavior.
 rate, the limiter's drift over 60 seconds at 90 to 240 FPS, its re-arm after a rate change, the pacing statistics and
 the game's real frame timer at rates from 30 to 1000 FPS and with mixed intervals.
 
-The three menu rows and the frame rates have not been validated on screen yet. The first manual run should check the subtitle text during a
+The three menu rows and the frame rates have not been validated on screen yet. For the Mark V and Mark V XF, check that
+the suits appear on the HQ suit select page, can be equipped and loads into a mission. The first manual run should check the subtitle text during a
 cutscene, the title and pause row orders, that Exit Game closes directly on the first press with a clean exit log and no
 minidump, and that keyboard and controller navigation still match the original menus.
