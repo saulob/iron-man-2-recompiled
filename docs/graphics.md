@@ -20,6 +20,42 @@ The game draws fire, explosions, shots, thrusters, smoke and other particles int
 
 The game's two screen swizzle pixel shaders reorder each group of four pixels to match how the console stores those samples. The port keeps a pixel's samples together, so the shaders receive the position of the group's first pixel and the reorder does nothing, at every render resolution (patch `0223`, replacing `0216`). Without it, the effects were scrambled at 1x and read across the groups above 1x, which drew vertical stripes in fire and other screen effects.
 
+The heat haze of thrusters and exhausts shifts the finished picture by whole pixels of the original 1280×720. Above 1x it shifts by whole rendered pixels instead (patch `0230`), so what is behind the haze, including the armor in flight, keeps the render resolution. It also blends the dithered glass and hair behind it like the rest of the picture (patch `0234`).
+
+The game draws glass, hair and fades by leaving out pixels in a pattern that repeats every two pixels, and jitters its shadows with the same pattern. Above 1x the pattern follows the rendered pixels instead of the original ones (patch `0231`), so it is as fine as the render resolution allows. The transparency itself is still a pattern, as on the console.
+
+`--gpu.xenos.gpu_pass_timing=true` logs, on Direct3D 12, how long the GPU spent in each kind of pass and in the slowest shaders of one frame in 120 (patch `0233`).
+
+The game resets the stencil before every light through a 4x view of the depth buffer. On Direct3D 12 this is drawn without copying the scene to 4x and back (patch `0235`); `--gpu.d3d12.msaa_fill_at_1x=false` restores the copies for a comparison.
+
+The depth of vertices is calculated with extra precision on Direct3D 12 (patch `0238`). The game rounds it in steps that its depth range magnifies with distance, so rubble and other surfaces that nearly touch the ground flickered at their edges while the camera moved. `--gpu.xenos.precise_vertex_depth=false` restores the original rounding for a comparison.
+
+Above 1x, parts of textures the game draws again are updated in place on Direct3D 12 (patches `0239` and `0240`). This applies to its sheets of distant objects, scene buffers and scene copy, which were loaded as a whole every frame. `--gpu.xenos.resolve_copy_texture_regions=false` loads them again for a comparison.
+
+The game adapts its exposure to a small copy of the scene that it reads on the CPU. On Direct3D 12 this copy is read back from the GPU (patch `0241`); without it the game saw a black scene and outdoor levels were far too bright. `--gpu.xenos.readback_resolve_unsampled=false` turns this off for a comparison.
+
+The shadow maps of the game hold signed values, which the runtime lost when it copied them, so nothing cast a shadow. They are copied without a conversion now (patch `0243`, Direct3D 12 and Vulkan).
+
+Shadow maps are drawn at 1024x1024 times the render resolution, then blurred over a fixed width that hides the added detail. **Shadow resolution** in the launcher (`gpu.xenos.shadow_resolution`, 1, 2 or 4) narrows the blur (patches `0244` to `0246`). The render resolution limits it: 4x at a render resolution of 3x gives 3x, and at 1x it has no effect. The number of texture reads stays the same.
+
+Start the game with --gpu.xenos.frame_spike_log=<file> to record whether a slow frame waited for the game, the graphics card, the display or the system (patch `0248`). When the graphics card is the cause, the log of the game lists what it spent the time on (patch `0252`).
+
+The limits of the texture cache grow with the render resolution by 96 MB for each multiple of the original picture (patch `0249`), as the images of the game itself take 838 MB at 3x.
+
+On Direct3D 12 the textures of the game are placed in heaps of 64 MB (patch `0250`), because giving each its own memory took the driver half a millisecond and made frames uneven while the game streamed textures. `--gpu.d3d12.texture_heap_pool=false` restores that for a comparison.
+
+On Direct3D 12 the shadow maps are copied straight into the textures that use them, without a detour through the emulated memory (patch `0251`). `--gpu.xenos.shadow_map_speedup=false` restores the detour for a comparison.
+
+On Direct3D 12 the shaders of fire, smoke and other effects are built for the kind of their textures instead of checking it in every pixel (patch `0253`). The picture is the same. `--gpu.xenos.specialized_effect_shaders=false` restores the checks for a comparison.
+
+The scene buffers, which the title copies in three bands, also go straight into their textures on Direct3D 12 (patch `0254`). `--gpu.xenos.resolve_copy_bands=false` restores the detour for a comparison.
+
+The shaders of lights first check whether the light reaches a pixel, and skip the rest if it does not (Direct3D 12, patch `0255`). The picture is the same. `--gpu.xenos.leave_unlit_pixels=false` turns that off for a comparison.
+
+If the graphics card stops responding, the log of the game tells what it was doing (patch `0258`). `--gpu.d3d12.crash_pass_names=true` adds the shaders and images of the steps it did not finish.
+
+`--gpu.xenos.frame_capture=<path>` writes the registers and resolved images of one frame every six seconds to files, for analysis (patch `0242`, Direct3D 12).
+
 The runtime keeps the internal render scale and spatial upscaling patches (`0178` to `0180`, `0201` to `0204`) at their defaults: the port does not set them, and saved values from earlier versions are removed from the settings file.
 
 ## Ultrawide and render target diagnostics

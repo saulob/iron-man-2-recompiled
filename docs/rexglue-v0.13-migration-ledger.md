@@ -21,8 +21,8 @@
 - **Original inventory**: `158` patches (`133` Windows, `119` Linux).
 - **v0.13.1 inventory at cutover**: `128` patches (`109` Windows, `94` Linux): the `115` carried from v0.10 with their
   original numbers, plus `13` patches added afterwards (see [Added patches](#added-patches)).
-- **Active series today**: `134` patch files (`81` shared, `34` Windows only, `19` Linux only), so `115` patches apply on
-  Windows and `100` on Linux (`tools\test.ps1 -Group LinuxVulkanParity` prints both counts).
+- **Active series today**: `162` patch files (`87` shared, `54` Windows only, `21` Linux only), so `141` patches apply on
+  Windows and `108` on Linux (`tools\test.ps1 -Group LinuxVulkanParity` prints both counts).
 - **Selector**: `patches/rexglue-sdk-stack.env` (`ACTIVE_SDK_STACK`), read by `tools/rexruntime-patch.ps1`
   (`Get-RexglueStackName`) and by `tools/rexglue-stack.sh`.
 
@@ -230,6 +230,34 @@ ledger test matches patches by name, not by number.
 | `0227-graphics-interrupts-during-title-stop.patch` | windows,linux | Iron Man 2 | `RaiseGraphicsInterrupt` dropped every interrupt once the title was terminating, so the guest interrupt handler that releases the title's GPU-side `WAIT_REG_MEM` waits never ran while its guest threads stopped; interrupts now flow until the guest threads stop or are forced to stop and close at system detach, with test hooks in `test_access.h` |
 | `0228-command-processor-shutdown-cancellation.patch` | windows,linux | Iron Man 2 | A `WAIT_REG_MEM` ended by the command processor stop marks the packet cancelled and the primary and indirect buffer loops report it as a cancellation through `ClassifyPacketOutcome`; a packet that fails while the processor runs is still an error |
 | `0229-xma-control-register.patch` | windows,linux | Iron Man 2 | XMA register `0601` becomes `kControl`, classified with the kick, lock and clear registers, stored and read back, with no decoder action; unnamed and unhandled registers still warn |
+| `0230-shader-haze-host-pixel-grid.patch` | windows,linux | Iron Man 2 | The heat haze shaders displace the pixel position, `floor` it and read the finished scene again there, so above 1x every guest pixel behind the haze repeated one scene texel and the armor dropped to 1280x720 in flight. The translators round to the center of the host pixel instead; 1x is unchanged. The shaders are found by their `floor` and inverse screen size instructions, because every material has its own hash. DXBC and SPIR-V |
+| `0231-shader-dither-host-pixel-grid.patch` | windows,linux | Iron Man 2 | Glass, hair and fades discard pixels, and shadow lookups are jittered, by the phase `frac(PsParamGen.xy * 0.5)`; above 1x each cell covered a whole guest pixel and stayed visible. A `frac` operand equal to half the guest position becomes half the host position, so a cell is one rendered pixel with the same coverage; 1x is unchanged. DXBC and SPIR-V |
+| `0233-d3d12-gpu-pass-timing.windows.patch` | windows | Iron Man 2 | `gpu.xenos.gpu_pass_timing` logs the GPU time of each kind of pass, and the slowest shaders, transfers and texture loads, of one frame in 120. Off by default |
+| `0234-shader-haze-dither-phase.patch` | shared | Iron Man 2 | The haze of `0230` reads the scene at a corner of host pixels, an even number of pixels away, so it blends the dithered glass and hair like the full screen passes |
+| `0235-d3d12-msaa-fill-at-1x.windows.patch` | windows | Iron Man 2 | Depth and stencil fills of a 4x alias are drawn into the 1x target that holds the memory, instead of copying the scene to 4x and back for every light. `gpu.d3d12.msaa_fill_at_1x=false` restores the copies |
+| `0236-d3d12-float24-depth-only-shaders.windows.patch` | windows | Iron Man 2 | The built-in pixel shaders of `depth_float24_convert_in_pixel_shader` match the outputs of the translated vertex shaders, so depth-only pipelines can be created with it |
+| `0237-d3d12-draw-flicker-log.windows.patch` | windows | Iron Man 2 | Opt-in `gpu.xenos.draw_flicker_log`: compares the draws of 24 consecutive frames and logs the ones that come and go or keep changing |
+| `0238-d3d12-precise-vertex-depth.windows.patch` | windows | Iron Man 2 | `gpu.xenos.precise_vertex_depth` (on): vertex shaders that end in a matrix transform keep the rounding errors of depth and W, so nearly flush surfaces stop flickering |
+| `0239-d3d12-resolve-copy-texture-regions.windows.patch` | windows | Iron Man 2 | `gpu.xenos.resolve_copy_texture_regions` (on): resolves into a part of a loaded texture are copied into it, and textures that differ only in mips share the base level by a copy, instead of loading whole textures again |
+| `0240-d3d12-load-texture-regions.windows.patch` | windows | Iron Man 2 | With `gpu.xenos.resolve_copy_texture_regions`, parts of a texture that cannot be copied because of the channel order are loaded from the memory alone, and textures with mip levels take parts |
+| `0241-d3d12-readback-unsampled-resolves.windows.patch` | windows | Iron Man 2 | `gpu.xenos.readback_resolve_unsampled` (on): small resolves no texture in use covers are read back a frame late, so the title can measure its exposure |
+| `0242-d3d12-frame-capture.windows.patch` | windows | Iron Man 2 | Opt-in `gpu.xenos.frame_capture`: writes the registers and resolved images of single frames to files for offline analysis |
+| `0243-resolve-fixed16-to-signed-integers.patch` | shared | Iron Man 2 | Resolves of `k_16_16` and `k_16_16_16_16` render targets to signed integers with an exponent bias of 10 keep their bits; the shadow maps lost all negative values and no shadows were visible |
+| `0244-shadow-resolution.patch` | shared | Iron Man 2 | `gpu.xenos.shadow_resolution` (1 to 4): the shadow map blur and the jitter of the shadow lookup kept the width of the original 1024x1024 maps, which hid the detail of a scaled draw resolution; the setting narrows them, limited by the scale |
+| `0245-d3d12-shadow-resolution.windows.patch` | windows | Iron Man 2 | Applies `0244` to the pixel shader constants on Direct3D 12 |
+| `0246-vulkan-shadow-resolution.linux.patch` | linux | Iron Man 2 | Applies `0244` to the pixel shader constants on Vulkan |
+| `0248-d3d12-frame-spike-log.windows.patch` | windows | Iron Man 2 | Opt-in `gpu.xenos.frame_spike_log`: writes frames that take much longer than usual to a file, with what the renderer waited for and what the system did |
+| `0249-texture-cache-limit-scaled-images.patch` | shared | Iron Man 2 | `texture_cache_memory_limit_render_to_texture` is 96 MB instead of 24: at 3x the images of the title take 838 MB, above the soft limit and close to the hard one |
+| `0250-d3d12-texture-heap-pool.windows.patch` | windows | Iron Man 2 | `gpu.d3d12.texture_heap_pool` (on): textures of the title are placed in heaps of 64 MB, as a committed resource took 0.42 ms to create and made frames uneven while textures were streamed |
+| `0251-d3d12-shadow-map-speedup.windows.patch` | windows | Iron Man 2 | `gpu.xenos.shadow_map_speedup` (on): the 16 bit shadow maps are copied straight into the textures that sample them, layers of the stacked one included, and what the two draws that clear a map overwrite is not transferred first |
+| `0252-d3d12-time-busy-frames.windows.patch` | windows | Iron Man 2 | While `gpu.xenos.frame_spike_log` records, the passes of frames that keep the graphics card busy for unusually long are timed |
+| `0253-d3d12-specialized-effect-shaders.windows.patch` | windows | Iron Man 2 | `gpu.xenos.specialized_effect_shaders` (on): the shaders of fire, smoke and other effects are built for the kind of their textures, with the same results, instead of checking it in every sample |
+| `0254-d3d12-resolve-copy-bands.windows.patch` | windows | Iron Man 2 | `gpu.xenos.resolve_copy_bands` (on): scene buffers resolved in bands are copied straight into their textures, and the memory of a resolve is written only for the rows that something else needs |
+| `0255-d3d12-leave-unlit-pixels.windows.patch` | windows | Iron Man 2 | `gpu.xenos.leave_unlit_pixels` (on): the shaders of lights first check whether the light reaches a pixel and end there if it does not, with the same results |
+| `0256-d3d12-keep-deferred-resolve-textures.windows.patch` | windows | any title | A texture that a deferred resolve is written to memory from is marked as used, so it is not destroyed while the GPU reads it |
+| `0257-vulkan-keep-deferred-resolve-textures.linux.patch` | linux | any title | The same for Vulkan |
+| `0258-d3d12-crash-pass-names.windows.patch` | windows | any title | The state of the GPU is logged when the presenter finds the device lost; `gpu.d3d12.crash_pass_names` (off) adds the names of the unfinished passes |
+| `0259-d3d12-release-readback-buffers-after-use.windows.patch` | windows | any title | Readback buffers are released after the GPU finished with them, not while it may still copy to them, which hung it; `readback_resolve_unsampled` skips parts of atlases |
 
 ## Decisions per patch
 
